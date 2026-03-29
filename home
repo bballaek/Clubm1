@@ -1,0 +1,869 @@
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { 
+  Users, BookOpen, Clock, CheckCircle, 
+  Search, Filter, Upload, Download, X, Database,
+  LayoutGrid, Plus, Save, Power, Edit2, Trash2,
+  Printer, Settings, Calendar, UserCog, AlertTriangle, FileText,
+  List, Bold, Italic
+} from 'lucide-react';
+
+// --- MOCK DATA ---
+const OVERVIEW_STATS = { totalStudents: 350, registered: 285, pending: 65, totalQuota: 400 };
+
+const INITIAL_CLUBS = [
+  { id: 'c1', name: 'ชมรมดนตรีสากล', description: '<b>เรียนรู้ทักษะดนตรีพื้นฐาน</b><ul><li>กีตาร์โปร่งและไฟฟ้า</li><li>กลองชุดและเบส</li><li>การรวมวงเบื้องต้น</li></ul>', quota: 30, enrolled: 30, teachers: ['ครูสมปอง', 'ครูสมศรี'] },
+  { id: 'c2', name: 'ชมรมวิทยาศาสตร์', description: 'ทดลองทางวิทยาศาสตร์และทำโครงงาน', quota: 25, enrolled: 22, teachers: ['ครูใจดี'] },
+  { id: 'c3', name: 'ชมรมศิลปะ', description: 'วาดภาพสีน้ำและสีอะคริลิค', quota: 20, enrolled: 18, teachers: ['ครูสมชาย'] },
+  { id: 'c4', name: 'ชมรมกีฬาอีสปอร์ต', description: '<b>ฝึกฝนทักษะ E-Sports</b><ul><li>ROV</li><li>Valorant</li><li>การวางแผนเป็นทีม</li></ul>', quota: 40, enrolled: 40, teachers: ['ครูเอก', 'ครูวิทย์'] },
+  { id: 'c5', name: 'ชมรมถ่ายภาพและสื่อ', description: 'เทคนิคการถ่ายภาพและแต่งรูป', quota: 15, enrolled: 5, teachers: ['ครูแอน'] },
+  { id: 'c6', name: 'ชมรมอนุรักษ์สิ่งแวดล้อม', description: 'กิจกรรมจิตอาสาและอนุรักษ์ธรรมชาติ', quota: 50, enrolled: 15, teachers: ['ครูวิภา'] },
+].sort((a, b) => (b.enrolled / b.quota) - (a.enrolled / a.quota));
+
+const INITIAL_STUDENTS = [
+  { id: 'r1', studentId: '10005', name: 'เด็กชายสมชาย รักดี', room: 'ม.1/1', club: 'ชมรมดนตรีสากล' },
+  { id: 'r2', studentId: '10012', name: 'เด็กหญิงอารยา ใจกว้าง', room: 'ม.1/2', club: 'ชมรมวิทยาศาสตร์' },
+  { id: 'r3', studentId: '10001', name: 'เด็กชายกานต์ อดทน', room: 'ม.1/3', club: 'ชมรมกีฬาอีสปอร์ต' },
+  { id: 'r4', studentId: '10022', name: 'เด็กหญิงปิติ ยินดี', room: 'ม.1/1', club: 'ชมรมศิลปะ' },
+  { id: 'r5', studentId: '10033', name: 'เด็กชายชูใจ สดใส', room: 'ม.1/4', club: 'ชมรมถ่ายภาพและสื่อ' },
+  { id: 'r6', studentId: '10008', name: 'เด็กหญิงวิภาดา มานี', room: 'ม.1/2', club: 'ชมรมวิทยาศาสตร์' },
+  { id: 'r7', studentId: '10015', name: 'เด็กชายดำรง มั่นคง', room: 'ม.1/5', club: 'ยังไม่เลือก' },
+  { id: 'r8', studentId: '10002', name: 'เด็กหญิงขวัญใจ ไร้ทุกข์', room: 'ม.1/1', club: 'ชมรมดนตรีสากล' },
+  { id: 'r9', studentId: '10028', name: 'เด็กชายฮาร์ท บีท', room: 'ม.1/3', club: 'ชมรมกีฬาอีสปอร์ต' },
+  { id: 'r10', studentId: '10004', name: 'เด็กหญิงจิดาภา พาสุข', room: 'ม.1/4', club: 'ชมรมอนุรักษ์สิ่งแวดล้อม' },
+];
+
+// --- RICH TEXT EDITOR COMPONENT ---
+const SimpleEditor = ({ value, onChange }) => {
+  const editorRef = useRef(null);
+
+  useEffect(() => {
+    if (editorRef.current && editorRef.current.innerHTML !== value) {
+      editorRef.current.innerHTML = value || '';
+    }
+  }, []); 
+
+  const handleInput = () => {
+    onChange(editorRef.current.innerHTML);
+  };
+
+  const executeCommand = (cmd) => {
+    document.execCommand(cmd, false, null);
+    editorRef.current.focus();
+    handleInput();
+  };
+
+  return (
+    <div className="border-2 border-slate-900 bg-white shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] focus-within:-translate-y-1 transition-transform">
+      <div className="border-b-2 border-slate-900 p-2 flex gap-2 bg-slate-100">
+        <button 
+          type="button" 
+          onClick={() => executeCommand('bold')} 
+          className="w-8 h-8 flex items-center justify-center hover:bg-slate-300 border-2 border-transparent hover:border-slate-900 transition-colors"
+          title="ตัวหนา"
+        >
+          <Bold className="w-4 h-4 text-slate-900 stroke-[3]" />
+        </button>
+        <button 
+          type="button" 
+          onClick={() => executeCommand('italic')} 
+          className="w-8 h-8 flex items-center justify-center hover:bg-slate-300 border-2 border-transparent hover:border-slate-900 transition-colors"
+          title="ตัวเอียง"
+        >
+          <Italic className="w-4 h-4 text-slate-900 stroke-[3]" />
+        </button>
+        <div className="w-0.5 h-6 bg-slate-300 self-center mx-1"></div>
+        <button 
+          type="button" 
+          onClick={() => executeCommand('insertUnorderedList')} 
+          className="w-8 h-8 flex items-center justify-center hover:bg-slate-300 border-2 border-transparent hover:border-slate-900 transition-colors"
+          title="รายการแบบจุด (Bullet)"
+        >
+          <List className="w-5 h-5 text-slate-900 stroke-[3]" />
+        </button>
+      </div>
+      <div 
+        ref={editorRef}
+        contentEditable
+        onInput={handleInput}
+        onBlur={handleInput}
+        className="p-4 min-h-[120px] outline-none text-sm font-medium bg-white
+                   [&_ul]:list-disc [&_ul]:list-inside [&_ul]:my-2 [&_li]:mb-1 
+                   [&_b]:font-black [&_i]:italic"
+        placeholder="พิมพ์รายละเอียดชมรม..."
+      />
+    </div>
+  );
+};
+
+export default function AdminDashboard() {
+  // --- STATES ---
+  const [isSystemOpen, setIsSystemOpen] = useState(true);
+  const [clubs, setClubs] = useState(INITIAL_CLUBS);
+  const [students, setStudents] = useState(INITIAL_STUDENTS);
+
+  const [searchTerm, setSearchTerm] = useState('');
+
+  // [CLUB MANAGEMENT STATES]
+  const [showClubModal, setShowClubModal] = useState(false);
+  const [modalMode, setModalMode] = useState('add'); 
+  const [clubForm, setClubForm] = useState({ id: '', name: '', description: '', quota: '', teachers: [] });
+  const [teacherInput, setTeacherInput] = useState(''); // For multi-input teachers
+  const [clubError, setClubError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // [STUDENT EDIT STATES]
+  const [showStudentModal, setShowStudentModal] = useState(false);
+  const [editingStudent, setEditingStudent] = useState(null);
+  const [newClubSelect, setNewClubSelect] = useState('');
+  const [studentError, setStudentError] = useState('');
+
+  // [PRINT STATES]
+  const [showPrintModal, setShowPrintModal] = useState(false);
+  const [printClub, setPrintClub] = useState('all');
+
+  // [SCHEDULE STATES]
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [schedule, setSchedule] = useState({ isAuto: false, start: '', end: '' });
+
+  // --- LOGIC: Filter ---
+  const filteredAndSortedData = useMemo(() => {
+    let result = [...students];
+    if (searchTerm) result = result.filter(item => item.name.includes(searchTerm) || item.studentId.includes(searchTerm));
+    return result;
+  }, [students, searchTerm]);
+
+  const CLUB_LIST = [...new Set(clubs.map(item => item.name))].sort();
+
+  // --- HELPERS ---
+  const getProgressColor = (enrolled, quota) => {
+    const ratio = enrolled / quota;
+    if (ratio >= 1) return 'bg-rose-500';
+    if (ratio >= 0.8) return 'bg-amber-400';
+    return 'bg-emerald-500';
+  };
+
+  const getStatusBadge = (enrolled, quota) => {
+    const ratio = enrolled / quota;
+    if (ratio >= 1) return <span className="px-2 py-0.5 border-2 border-slate-900 bg-rose-200 text-slate-900 text-xs font-black uppercase shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]">เต็ม</span>;
+    if (ratio >= 0.8) return <span className="px-2 py-0.5 border-2 border-slate-900 bg-amber-200 text-slate-900 text-xs font-black uppercase shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]">ใกล้เต็ม</span>;
+    return <span className="px-2 py-0.5 border-2 border-slate-900 bg-emerald-200 text-slate-900 text-xs font-black uppercase shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]">ว่าง {quota - enrolled}</span>;
+  };
+
+  // --- IMPORT / EXPORT CSV ---
+  const handleImportCSV = (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const text = e.target.result;
+      const lines = text.split('\n').map(line => line.trim()).filter(line => line);
+      
+      if (lines.length < 2) {
+        alert("ไฟล์ CSV ต้องมีหัวข้อคอลัมน์และข้อมูลอย่างน้อย 1 แถว");
+        return;
+      }
+
+      const newStudents = lines.slice(1).map((line, index) => {
+        const cols = line.split(',').map(c => c.replace(/^"|"$/g, '').trim());
+        return {
+          id: `imp_${Date.now()}_${index}`,
+          studentId: cols[0] || `N/A`,
+          name: cols[1] || 'ไม่ระบุชื่อ',
+          room: cols[2] || '-',
+          club: cols[3] || 'ยังไม่เลือก'
+        };
+      });
+
+      setStudents(prev => [...prev, ...newStudents]);
+      alert(`นำเข้าข้อมูลสำเร็จ ${newStudents.length} รายการ`);
+      event.target.value = ''; 
+    };
+    reader.readAsText(file);
+  };
+
+  const handleExportCSV = () => {
+    const headers = ["รหัสประจำตัว", "ชื่อ-นามสกุล", "ห้อง", "ชมรม"];
+    const csvContent = [
+      headers.join(","),
+      ...filteredAndSortedData.map(s => `"${s.studentId}","${s.name}","${s.room}","${s.club}"`)
+    ].join("\n");
+
+    const blob = new Blob(["\uFEFF" + csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `รายชื่อนักเรียน_${new Date().toLocaleDateString('th-TH')}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // --- CLUB CRUD FUNCTIONS ---
+  const openAddClubModal = () => {
+    setModalMode('add');
+    setClubForm({ id: '', name: '', description: '', quota: '', teachers: [] });
+    setTeacherInput('');
+    setClubError('');
+    setConfirmDelete(false);
+    setShowClubModal(true);
+  };
+
+  const openEditClubModal = (club) => {
+    setModalMode('edit');
+    setClubForm({
+      id: club.id,
+      name: club.name,
+      description: club.description || '',
+      quota: club.quota,
+      teachers: club.teachers ? [...club.teachers] : []
+    });
+    setTeacherInput('');
+    setClubError('');
+    setConfirmDelete(false);
+    setShowClubModal(true);
+  };
+
+  // [TEACHER TAG FUNCTIONS]
+  const handleAddTeacher = (e) => {
+    e.preventDefault();
+    if (teacherInput.trim() && !clubForm.teachers.includes(teacherInput.trim())) {
+      setClubForm({ ...clubForm, teachers: [...clubForm.teachers, teacherInput.trim()] });
+      setTeacherInput('');
+    }
+  };
+
+  const handleRemoveTeacher = (teacherName) => {
+    setClubForm({ ...clubForm, teachers: clubForm.teachers.filter(t => t !== teacherName) });
+  };
+
+  const handleTeacherKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleAddTeacher(e);
+    }
+  };
+
+  // [SAVE CLUB]
+  const handleSaveClub = () => {
+    if (!clubForm.name.trim() || !clubForm.quota) {
+      setClubError('กรุณากรอกชื่อชมรมและจำนวนที่รับให้ครบถ้วน');
+      return;
+    }
+
+    const parsedQuota = parseInt(clubForm.quota, 10);
+    if (isNaN(parsedQuota) || parsedQuota <= 0) {
+      setClubError('จำนวนรับต้องเป็นตัวเลขมากกว่า 0');
+      return;
+    }
+
+    if (modalMode === 'add') {
+      const isDuplicate = clubs.some(c => c.name === clubForm.name.trim());
+      if (isDuplicate) {
+        setClubError('ชื่อชมรมนี้มีอยู่แล้วในระบบ');
+        return;
+      }
+      const newClub = {
+        id: `c_${Date.now()}`,
+        name: clubForm.name.trim(),
+        description: clubForm.description,
+        quota: parsedQuota,
+        enrolled: 0,
+        teachers: clubForm.teachers
+      };
+      setClubs([...clubs, newClub]);
+    } else {
+      const oldClub = clubs.find(c => c.id === clubForm.id);
+      
+      if (parsedQuota < oldClub.enrolled) {
+        setClubError(`ไม่สามารถลดโควตาต่ำกว่าจำนวนเด็กที่มีอยู่ (${oldClub.enrolled} คน) ได้`);
+        return;
+      }
+
+      const updatedName = clubForm.name.trim();
+      
+      setClubs(clubs.map(c => 
+        c.id === clubForm.id 
+          ? { ...c, name: updatedName, description: clubForm.description, quota: parsedQuota, teachers: clubForm.teachers } 
+          : c
+      ));
+
+      if (oldClub.name !== updatedName) {
+        setStudents(students.map(s => 
+          s.club === oldClub.name ? { ...s, club: updatedName } : s
+        ));
+      }
+    }
+    setShowClubModal(false);
+  };
+
+  const handleDeleteClub = () => {
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    
+    const clubToDelete = clubs.find(c => c.id === clubForm.id);
+    
+    if (clubToDelete.enrolled > 0) {
+      setStudents(students.map(s => 
+        s.club === clubToDelete.name ? { ...s, club: 'ยังไม่เลือก' } : s
+      ));
+    }
+    
+    setClubs(clubs.filter(c => c.id !== clubForm.id));
+    setShowClubModal(false);
+  };
+
+  // --- STUDENT CLUB EDIT ---
+  const openEditStudentModal = (student) => {
+    setEditingStudent(student);
+    setNewClubSelect(student.club);
+    setStudentError('');
+    setShowStudentModal(true);
+  };
+
+  const handleSaveStudentClub = () => {
+    if (editingStudent.club === newClubSelect) {
+      setShowStudentModal(false);
+      return;
+    }
+
+    if (newClubSelect !== 'ยังไม่เลือก') {
+      const targetClub = clubs.find(c => c.name === newClubSelect);
+      if (targetClub && targetClub.enrolled >= targetClub.quota) {
+        setStudentError('ไม่สามารถย้ายได้ ชมรมที่เลือกเต็มแล้ว!');
+        return;
+      }
+    }
+
+    setStudents(prev => prev.map(s => 
+      s.id === editingStudent.id ? { ...s, club: newClubSelect } : s
+    ));
+
+    setClubs(prev => prev.map(c => {
+      let enrolledMod = c.enrolled;
+      if (c.name === editingStudent.club) enrolledMod -= 1; 
+      if (c.name === newClubSelect) enrolledMod += 1; 
+      return { ...c, enrolled: enrolledMod };
+    }));
+
+    setShowStudentModal(false);
+  };
+
+  return (
+    <>
+      {/* ========================================================
+        PRINT VIEW
+        ======================================================== */}
+      <div className="hidden print:block p-8 bg-white text-slate-900 font-sans">
+        <div className="text-center mb-6">
+          <h1 className="text-2xl font-bold">ใบรายชื่อนักเรียน</h1>
+          <h2 className="text-xl mt-1">
+            {printClub === 'all' ? 'รวมทุกชมรม' : printClub}
+          </h2>
+        </div>
+        <table className="w-full border-collapse border border-black text-sm">
+          <thead>
+            <tr className="bg-gray-100">
+              <th className="border border-black p-2 w-16 text-center">ลำดับ</th>
+              <th className="border border-black p-2 w-24 text-center">รหัส</th>
+              <th className="border border-black p-2 text-left">ชื่อ - นามสกุล</th>
+              <th className="border border-black p-2 w-24 text-center">ห้อง</th>
+              {printClub === 'all' && <th className="border border-black p-2 text-left">ชมรม</th>}
+              <th className="border border-black p-2 w-32 text-center">ลายมือชื่อ</th>
+            </tr>
+          </thead>
+          <tbody>
+            {students
+              .filter(s => printClub === 'all' || s.club === printClub)
+              .map((s, idx) => (
+                <tr key={s.id}>
+                  <td className="border border-black p-2 text-center">{idx + 1}</td>
+                  <td className="border border-black p-2 text-center">{s.studentId}</td>
+                  <td className="border border-black p-2">{s.name}</td>
+                  <td className="border border-black p-2 text-center">{s.room}</td>
+                  {printClub === 'all' && <td className="border border-black p-2">{s.club}</td>}
+                  <td className="border border-black p-2"></td>
+                </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* ========================================================
+        MAIN APPLICATION
+        ======================================================== */}
+      <div className="min-h-screen bg-slate-50 font-sans text-slate-900 pb-10 print:hidden">
+        
+        {/* TOP NAVIGATION */}
+        <nav className="bg-white border-b-4 border-slate-900 sticky top-0 z-30 shadow-sm">
+          <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+            <div className="flex items-center space-x-3">
+              <div className="w-8 h-8 bg-slate-900 flex items-center justify-center transform -rotate-3">
+                <BookOpen className="w-4 h-4 text-white" />
+              </div>
+              <div>
+                <h1 className="text-xl font-black leading-none uppercase tracking-tight">AdminPanel</h1>
+                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Club Management System</p>
+              </div>
+            </div>
+            
+            <div className="flex items-center space-x-4">
+              <div className="flex items-center border-2 border-slate-900 bg-slate-100 shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]">
+                <span className="text-xs font-black uppercase px-2 hidden sm:inline-block">สถานะระบบ</span>
+                <button 
+                  onClick={() => setIsSystemOpen(!isSystemOpen)}
+                  className={`flex items-center space-x-1 px-3 py-1.5 text-xs font-black border-l-2 border-slate-900 transition-colors ${
+                    isSystemOpen ? 'bg-emerald-400 text-slate-900 hover:bg-emerald-500' : 'bg-rose-400 text-slate-900 hover:bg-rose-500'
+                  }`}
+                >
+                  <Power className="w-3 h-3 stroke-[3]" />
+                  <span>{isSystemOpen ? 'เปิดรับ' : 'ปิดรับ'}</span>
+                </button>
+                <button 
+                  onClick={() => setShowScheduleModal(true)}
+                  className="px-2 py-1.5 border-l-2 border-slate-900 hover:bg-slate-200 transition-colors"
+                  title="ตั้งเวลาปิด-เปิด"
+                >
+                  <Settings className="w-4 h-4 stroke-[3] text-slate-700" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </nav>
+
+        <main className="max-w-7xl mx-auto px-6 py-8">
+          
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-8 gap-4">
+            <div>
+              <h2 className="text-3xl font-black uppercase tracking-tight mb-1">แดชบอร์ดจัดการชมรม</h2>
+              <div className="flex items-center gap-2 text-sm font-bold">
+                {schedule.isAuto ? (
+                  <span className="flex items-center text-indigo-600 bg-indigo-100 px-2 py-0.5 rounded border border-indigo-200 shadow-sm">
+                    <Calendar className="w-3 h-3 mr-1" /> ทำงานอัตโนมัติ (ตั้งเวลาไว้)
+                  </span>
+                ) : (
+                  <span className="text-slate-500">ควบคุมระบบด้วยตนเอง</span>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <button onClick={() => setShowPrintModal(true)} className="flex items-center space-x-2 bg-yellow-300 border-2 border-slate-900 hover:bg-yellow-400 hover:-translate-y-0.5 text-slate-900 px-4 py-2 text-sm font-black transition-all shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] active:shadow-none active:translate-y-1">
+                <Printer className="w-4 h-4 stroke-[2.5]" />
+                <span>พิมพ์ใบรายชื่อ</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+            {[
+              { label: 'ทั้งหมด (ม.1)', value: OVERVIEW_STATS.totalStudents, icon: Users, bg: 'bg-blue-100', color: 'text-blue-600' },
+              { label: 'ลงทะเบียนแล้ว', value: OVERVIEW_STATS.registered, icon: CheckCircle, bg: 'bg-emerald-100', color: 'text-emerald-600' },
+              { label: 'รอดำเนินการ', value: OVERVIEW_STATS.pending, icon: Clock, bg: 'bg-amber-100', color: 'text-amber-600' },
+              { label: 'โควตารวม', value: `${OVERVIEW_STATS.registered}/${OVERVIEW_STATS.totalQuota}`, icon: Database, bg: 'bg-violet-100', color: 'text-violet-600' }
+            ].map((stat, idx) => (
+              <div key={idx} className="bg-white p-5 border-2 border-slate-900 flex flex-col justify-between relative overflow-hidden group shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_rgba(15,23,42,1)] transition-all">
+                <div className={`w-10 h-10 border-2 border-slate-900 ${stat.bg} flex items-center justify-center mb-4 shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]`}>
+                  <stat.icon className="w-5 h-5 text-slate-900" />
+                </div>
+                <div>
+                  <h3 className="text-3xl font-black tracking-tight">{stat.value}</h3>
+                  <p className={`text-sm font-bold mt-1 uppercase ${stat.color}`}>{stat.label}</p>
+                </div>
+                <stat.icon className="w-24 h-24 absolute -right-4 -bottom-4 opacity-[0.03] group-hover:opacity-[0.08] transition-opacity" />
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            {/* LEFT: CLUB LIST */}
+            <div className="lg:col-span-1 bg-white border-4 border-slate-900 flex flex-col h-[700px] shadow-[8px_8px_0px_0px_rgba(15,23,42,1)]">
+              <div className="p-4 border-b-4 border-slate-900 flex justify-between items-center bg-indigo-100">
+                <h3 className="font-black text-lg uppercase tracking-tight flex items-center gap-2">
+                  <LayoutGrid className="w-5 h-5" /> รายชื่อชมรม
+                </h3>
+                <button 
+                  onClick={openAddClubModal}
+                  className="w-8 h-8 flex items-center justify-center border-2 border-slate-900 bg-emerald-400 hover:bg-emerald-500 hover:-translate-y-0.5 transition-all shadow-[2px_2px_0px_0px_rgba(15,23,42,1)] active:shadow-none active:translate-y-0.5"
+                  title="เพิ่มชมรมใหม่"
+                >
+                  <Plus className="w-5 h-5 stroke-[3] text-slate-900" />
+                </button>
+              </div>
+              
+              <div className="p-4 flex-1 overflow-y-auto space-y-4 bg-slate-50">
+                {clubs.length === 0 && (
+                  <div className="text-center p-8 text-slate-400 font-bold border-2 border-dashed border-slate-300">ไม่มีข้อมูลชมรม</div>
+                )}
+                {clubs.map(club => (
+                  <div key={club.id} className="p-3 border-2 border-slate-900 bg-white hover:-translate-y-1 hover:shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] transition-all group relative">
+                    <div className="flex justify-between items-start mb-2 pr-8">
+                      <div>
+                        <h4 className="font-black text-sm leading-tight text-slate-800">{club.name}</h4>
+                        <div className="flex gap-1 mt-1 flex-wrap">
+                          {club.teachers?.map((t, i) => (
+                            <span key={i} className="text-[10px] bg-slate-100 border border-slate-300 px-1.5 py-0.5 font-bold text-slate-600 rounded-sm">{t}</span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    {/* EDIT CLUB BUTTON */}
+                    <button 
+                      onClick={() => openEditClubModal(club)}
+                      className="absolute top-2 right-2 p-1.5 border-2 border-transparent group-hover:border-slate-900 bg-transparent group-hover:bg-yellow-300 text-transparent group-hover:text-slate-900 transition-all shadow-none group-hover:shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]"
+                      title="แก้ไข/ลบ ชมรม"
+                    >
+                      <Edit2 className="w-3.5 h-3.5 stroke-[3]" />
+                    </button>
+                    
+                    <div className="flex justify-between items-end mb-2 mt-2">
+                      {getStatusBadge(club.enrolled, club.quota)}
+                      <p className="text-xs font-black">{club.enrolled} <span className="text-slate-400">/ {club.quota}</span></p>
+                    </div>
+                    <div className="w-full h-2.5 border-2 border-slate-900 bg-slate-100">
+                      <div className={`h-full ${getProgressColor(club.enrolled, club.quota)} border-r-2 border-slate-900`} style={{ width: `${(club.enrolled / club.quota) * 100}%` }}></div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* RIGHT: STUDENT LIST */}
+            <div className="lg:col-span-2 bg-white border-4 border-slate-900 flex flex-col h-[700px] shadow-[8px_8px_0px_0px_rgba(15,23,42,1)]">
+              <div className="p-4 border-b-4 border-slate-900 bg-yellow-100 flex flex-col gap-4">
+                <div className="flex justify-between items-center">
+                  <h3 className="font-black text-lg uppercase tracking-tight flex items-center">
+                    <Users className="w-5 h-5 mr-2" /> รายชื่อนักเรียน
+                  </h3>
+                  {/* CSV ACTIONS */}
+                  <div className="flex items-center gap-2">
+                    <label className="cursor-pointer flex items-center space-x-1 px-3 py-1.5 border-2 border-slate-900 bg-blue-300 hover:bg-blue-400 text-xs font-black shadow-[2px_2px_0px_0px_rgba(15,23,42,1)] active:shadow-none active:translate-y-0.5 transition-all">
+                      <Upload className="w-3.5 h-3.5 stroke-[3]" />
+                      <span>นำเข้า (CSV)</span>
+                      <input type="file" hidden accept=".csv" onChange={handleImportCSV} />
+                    </label>
+                    <button onClick={handleExportCSV} className="flex items-center space-x-1 px-3 py-1.5 border-2 border-slate-900 bg-emerald-300 hover:bg-emerald-400 text-xs font-black shadow-[2px_2px_0px_0px_rgba(15,23,42,1)] active:shadow-none active:translate-y-0.5 transition-all">
+                      <Download className="w-3.5 h-3.5 stroke-[3]" />
+                      <span>ส่งออก (CSV)</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="relative w-full">
+                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 stroke-[3]" />
+                  <input 
+                    type="text" placeholder="ค้นหาชื่อ, รหัส..." 
+                    className="w-full pl-9 pr-4 py-2 bg-white border-2 border-slate-900 text-sm font-bold focus:outline-none focus:bg-yellow-50 focus:-translate-y-0.5 transition-transform shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]"
+                    value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-auto bg-slate-50">
+                <table className="w-full text-left border-collapse">
+                  <thead className="sticky top-0 bg-slate-900 text-white z-10 border-b-4 border-slate-900">
+                    <tr>
+                      <th className="py-3 px-4 text-xs font-black uppercase tracking-wider">นักเรียน / รหัส</th>
+                      <th className="py-3 px-4 text-xs font-black uppercase text-center border-l-2 border-slate-700 w-24">ห้อง</th>
+                      <th className="py-3 px-4 text-xs font-black uppercase border-l-2 border-slate-700">ชมรมที่เลือก</th>
+                      <th className="py-3 px-4 text-xs font-black uppercase text-center border-l-2 border-slate-700 w-20">จัดการ</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y-2 divide-slate-200">
+                    {filteredAndSortedData.map((reg) => (
+                      <tr key={reg.id} className="hover:bg-yellow-50 transition-colors group bg-white">
+                        <td className="py-3 px-4">
+                          <p className="text-sm font-black text-slate-900">{reg.name}</p>
+                          <p className="text-xs font-bold text-slate-500">รหัส: {reg.studentId}</p>
+                        </td>
+                        <td className="py-3 px-4 text-center border-l-2 border-slate-100">
+                          <span className="text-sm font-bold text-slate-800">{reg.room}</span>
+                        </td>
+                        <td className="py-3 px-4 border-l-2 border-slate-100">
+                          {reg.club !== 'ยังไม่เลือก' ? (
+                            <span className="inline-block px-2.5 py-1 border-2 border-slate-900 bg-indigo-100 text-xs font-black truncate max-w-[150px] shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]">{reg.club}</span>
+                          ) : (
+                            <span className="inline-block px-2.5 py-1 border-2 border-slate-300 border-dashed text-slate-400 text-xs font-bold bg-slate-50">ยังไม่เลือก</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-center border-l-2 border-slate-100">
+                          <button 
+                            onClick={() => openEditStudentModal(reg)}
+                            className="p-1.5 bg-white border-2 border-slate-900 hover:bg-blue-300 transition-all opacity-50 group-hover:opacity-100 mx-auto shadow-none group-hover:shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]"
+                            title="ย้ายชมรม/แก้ไข"
+                          >
+                            <UserCog className="w-4 h-4 stroke-[2.5]" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                    {filteredAndSortedData.length === 0 && (
+                      <tr>
+                        <td colSpan="4" className="text-center py-12 text-slate-400 font-bold flex flex-col items-center">
+                          <FileText className="w-8 h-8 mb-2 opacity-50" />
+                          ไม่พบข้อมูลที่ค้นหา
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        {/* =========================================================
+            MODAL: ADD / EDIT CLUB (ADVANCED BRUTALIST)
+            ========================================================= */}
+        {showClubModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+            <div className="bg-white border-4 border-slate-900 w-full max-w-2xl max-h-[90vh] flex flex-col shadow-[16px_16px_0px_0px_rgba(15,23,42,1)] transform transition-all animate-in zoom-in-95 duration-200">
+              
+              <div className={`flex justify-between items-center p-6 border-b-4 border-slate-900 flex-shrink-0 ${modalMode === 'add' ? 'bg-emerald-300' : 'bg-yellow-300'}`}>
+                <h3 className="text-2xl font-black uppercase flex items-center tracking-tight">
+                  {modalMode === 'add' ? <Plus className="w-6 h-6 mr-2 stroke-[3]" /> : <Edit2 className="w-6 h-6 mr-2 stroke-[3]" />}
+                  {modalMode === 'add' ? 'เพิ่มชมรมใหม่' : 'แก้ไขข้อมูลชมรม'}
+                </h3>
+                <button onClick={() => setShowClubModal(false)} className="w-10 h-10 flex items-center justify-center border-2 border-slate-900 bg-white hover:bg-slate-900 hover:text-white transition-colors shadow-[2px_2px_0px_0px_rgba(15,23,42,1)] active:shadow-none active:translate-y-0.5">
+                  <X className="w-6 h-6 stroke-[3]" />
+                </button>
+              </div>
+              
+              <div className="p-6 bg-slate-50 space-y-6 overflow-y-auto flex-1">
+                {clubError && (
+                  <div className="p-4 bg-rose-200 border-2 border-slate-900 text-slate-900 text-sm font-black flex items-center shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]">
+                    <AlertTriangle className="w-5 h-5 mr-3 stroke-[3]" /> {clubError}
+                  </div>
+                )}
+
+                {/* ชื่อชมรม */}
+                <div>
+                  <label className="text-sm font-black uppercase text-slate-900 mb-2 block">ชื่อชมรม</label>
+                  <input 
+                    type="text" 
+                    value={clubForm.name}
+                    onChange={(e) => setClubForm({...clubForm, name: e.target.value})}
+                    placeholder="ระบุชื่อชมรม..."
+                    className="w-full border-2 border-slate-900 px-4 py-3 text-base font-bold bg-white focus:outline-none focus:bg-yellow-50 focus:-translate-y-1 transition-transform shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]"
+                  />
+                </div>
+                
+                {/* รายละเอียดชมรม (Rich Text) */}
+                <div>
+                  <label className="text-sm font-black uppercase text-slate-900 mb-2 block">รายละเอียดชมรม</label>
+                  <SimpleEditor 
+                    value={clubForm.description} 
+                    onChange={(html) => setClubForm({...clubForm, description: html})} 
+                  />
+                </div>
+
+                {/* ครูผู้รับผิดชอบ (Tag Input) */}
+                <div>
+                  <label className="text-sm font-black uppercase text-slate-900 mb-2 block">ครูผู้รับผิดชอบ <span className="text-slate-500 font-bold text-xs normal-case">(ใส่ได้มากกว่า 1 คน)</span></label>
+                  
+                  <div className="flex gap-2 mb-3">
+                    <input 
+                      type="text" 
+                      value={teacherInput}
+                      onChange={(e) => setTeacherInput(e.target.value)}
+                      onKeyDown={handleTeacherKeyDown}
+                      placeholder="พิมพ์ชื่อครู แล้วกด Enter หรือปุ่มเพิ่ม..."
+                      className="flex-1 border-2 border-slate-900 px-4 py-2 text-sm font-bold bg-white focus:outline-none focus:bg-yellow-50 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] focus:-translate-y-0.5 transition-transform"
+                    />
+                    <button 
+                      type="button"
+                      onClick={handleAddTeacher}
+                      className="px-4 py-2 bg-slate-900 text-white font-black text-sm border-2 border-slate-900 hover:bg-slate-800 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] active:shadow-none active:translate-y-1 transition-all"
+                    >
+                      เพิ่ม
+                    </button>
+                  </div>
+
+                  {/* แสดงรายชื่อครูที่เพิ่มแล้ว */}
+                  <div className="flex flex-wrap gap-2">
+                    {clubForm.teachers.map((teacher, idx) => (
+                      <div key={idx} className="flex items-center gap-2 px-3 py-1.5 bg-blue-200 border-2 border-slate-900 shadow-[2px_2px_0px_0px_rgba(15,23,42,1)] animate-in fade-in slide-in-from-bottom-2">
+                        <span className="text-sm font-black text-slate-900">{teacher}</span>
+                        <button 
+                          type="button"
+                          onClick={() => handleRemoveTeacher(teacher)}
+                          className="w-5 h-5 flex items-center justify-center rounded-full hover:bg-rose-400 hover:text-white transition-colors"
+                        >
+                          <X className="w-3.5 h-3.5 stroke-[4]" />
+                        </button>
+                      </div>
+                    ))}
+                    {clubForm.teachers.length === 0 && (
+                      <span className="text-sm font-bold text-slate-400 border-2 border-dashed border-slate-300 px-3 py-1.5 bg-slate-100">ยังไม่มีรายชื่อครู</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* จำนวนเปิดรับ */}
+                <div className="grid grid-cols-2 gap-6">
+                  <div>
+                    <label className="text-sm font-black uppercase text-slate-900 mb-2 block">จำนวนที่เปิดรับ (คน)</label>
+                    <input 
+                      type="number" 
+                      value={clubForm.quota}
+                      onChange={(e) => setClubForm({...clubForm, quota: e.target.value})}
+                      placeholder="เช่น 30"
+                      className="w-full border-2 border-slate-900 px-4 py-3 text-base font-bold bg-white focus:outline-none focus:bg-yellow-50 focus:-translate-y-1 transition-transform shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]"
+                    />
+                  </div>
+                  {modalMode === 'edit' && (
+                    <div>
+                      <label className="text-sm font-black uppercase text-slate-500 mb-2 block">สมาชิกปัจจุบัน</label>
+                      <input 
+                        type="text" 
+                        value={`${clubs.find(c => c.id === clubForm.id)?.enrolled || 0} คน`}
+                        disabled
+                        className="w-full border-2 border-slate-300 px-4 py-3 text-base font-bold bg-slate-100 text-slate-500 cursor-not-allowed shadow-none"
+                      />
+                    </div>
+                  )}
+                </div>
+
+              </div>
+
+              <div className="p-6 border-t-4 border-slate-900 bg-white flex justify-between items-center flex-shrink-0">
+                <div>
+                  {modalMode === 'edit' && (
+                    <button 
+                      onClick={handleDeleteClub} 
+                      className={`px-4 py-2.5 border-2 border-slate-900 font-black text-sm flex items-center transition-all ${confirmDelete ? 'bg-rose-500 text-white shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]' : 'bg-rose-100 text-rose-700 hover:bg-rose-200'}`}
+                    >
+                      <Trash2 className="w-4 h-4 mr-2" /> {confirmDelete ? 'ยืนยันการลบ?' : 'ลบชมรม'}
+                    </button>
+                  )}
+                </div>
+                <div className="flex gap-4">
+                  <button onClick={() => setShowClubModal(false)} className="px-6 py-2.5 border-2 border-slate-900 font-black text-sm hover:bg-slate-100">ยกเลิก</button>
+                  <button onClick={handleSaveClub} className="px-6 py-2.5 border-2 border-slate-900 font-black text-sm bg-slate-900 text-white hover:bg-slate-800 flex items-center shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] hover:-translate-y-0.5 active:translate-y-1 active:shadow-none transition-all">
+                    <Save className="w-4 h-4 mr-2" /> บันทึก
+                  </button>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================
+            MODAL: EDIT STUDENT CLUB
+            ========================================================= */}
+        {showStudentModal && editingStudent && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+            <div className="bg-white border-4 border-slate-900 w-full max-w-md shadow-[12px_12px_0px_0px_rgba(15,23,42,1)]">
+              <div className="flex justify-between items-center p-5 border-b-4 border-slate-900 bg-blue-300">
+                <h3 className="text-lg font-black uppercase flex items-center">
+                  <UserCog className="w-5 h-5 mr-2 stroke-[3]" /> จัดการข้อมูลนักเรียน
+                </h3>
+                <button onClick={() => setShowStudentModal(false)} className="w-8 h-8 flex items-center justify-center border-2 border-slate-900 bg-white hover:bg-slate-900 hover:text-white transition-colors">
+                  <X className="w-5 h-5 stroke-[3]" />
+                </button>
+              </div>
+              
+              <div className="p-6 bg-slate-50 space-y-5">
+                {studentError && (
+                  <div className="p-3 bg-rose-200 border-2 border-slate-900 text-slate-900 text-xs font-black flex items-center shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]">
+                    <AlertTriangle className="w-4 h-4 mr-2" /> {studentError}
+                  </div>
+                )}
+                
+                <div className="p-4 border-2 border-slate-900 bg-white shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]">
+                  <p className="text-xs font-bold text-slate-500 uppercase mb-1">ข้อมูลนักเรียน</p>
+                  <p className="text-lg font-black">{editingStudent.name}</p>
+                  <div className="flex gap-4 mt-1 text-sm font-bold text-slate-700">
+                    <span>รหัส: {editingStudent.studentId}</span>
+                    <span>ห้อง: {editingStudent.room}</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col">
+                  <label className="text-xs font-black uppercase text-slate-900 mb-2">ย้ายไปชมรมใหม่</label>
+                  <select 
+                    value={newClubSelect}
+                    onChange={(e) => setNewClubSelect(e.target.value)}
+                    className="w-full border-2 border-slate-900 px-4 py-3 text-sm font-bold focus:outline-none focus:bg-yellow-50 bg-white shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]"
+                  >
+                    <option value="ยังไม่เลือก">-- ปลดออก (ยังไม่เลือก) --</option>
+                    {clubs.map(c => {
+                      const isFull = c.enrolled >= c.quota && c.name !== editingStudent.club;
+                      return (
+                        <option key={c.id} value={c.name} disabled={isFull}>
+                          {c.name} {isFull ? '(เต็มแล้ว)' : `(ว่าง ${c.quota - c.enrolled})`}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              </div>
+
+              <div className="p-5 border-t-4 border-slate-900 bg-white flex justify-end gap-3">
+                <button onClick={() => setShowStudentModal(false)} className="px-4 py-2 border-2 border-slate-900 font-black text-sm hover:bg-slate-100">ยกเลิก</button>
+                <button onClick={handleSaveStudentClub} className="px-4 py-2 border-2 border-slate-900 font-black text-sm bg-blue-400 hover:bg-blue-500 flex items-center shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] active:shadow-none active:translate-y-1 transition-all">
+                  <Save className="w-4 h-4 mr-2" /> บันทึกการย้าย
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================
+            MODAL: PRINT SETTINGS
+            ========================================================= */}
+        {showPrintModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+            <div className="bg-white border-4 border-slate-900 w-full max-w-sm shadow-[12px_12px_0px_0px_rgba(15,23,42,1)]">
+              <div className="flex justify-between items-center p-5 border-b-4 border-slate-900 bg-yellow-300">
+                <h3 className="text-lg font-black uppercase flex items-center"><Printer className="w-5 h-5 mr-2 stroke-[3]"/> พิมพ์ใบรายชื่อ</h3>
+                <button onClick={() => setShowPrintModal(false)} className="w-8 h-8 flex items-center justify-center border-2 border-slate-900 bg-white hover:bg-slate-900 hover:text-white"><X className="w-5 h-5 stroke-[3]" /></button>
+              </div>
+              <div className="p-6 bg-slate-50">
+                <select value={printClub} onChange={(e) => setPrintClub(e.target.value)} className="w-full border-2 border-slate-900 px-4 py-3 text-sm font-bold bg-white focus:outline-none shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]">
+                  <option value="all">พิมพ์ทั้งหมด (รวมทุกชมรม)</option>
+                  {CLUB_LIST.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+              <div className="p-5 border-t-4 border-slate-900 bg-white flex justify-end gap-3">
+                <button onClick={() => setShowPrintModal(false)} className="px-4 py-2 border-2 border-slate-900 font-black text-sm hover:bg-slate-100">ยกเลิก</button>
+                <button onClick={() => { setShowPrintModal(false); setTimeout(() => window.print(), 100); }} className="px-4 py-2 border-2 border-slate-900 font-black text-sm bg-yellow-400 hover:bg-yellow-500 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] active:shadow-none active:translate-y-1 transition-all"><Printer className="w-4 h-4 inline mr-2" /> เริ่มพิมพ์</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================
+            MODAL: SYSTEM SCHEDULE
+            ========================================================= */}
+        {showScheduleModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+            <div className="bg-white border-4 border-slate-900 w-full max-w-sm shadow-[12px_12px_0px_0px_rgba(15,23,42,1)]">
+              <div className="flex justify-between items-center p-5 border-b-4 border-slate-900 bg-indigo-300">
+                <h3 className="text-lg font-black uppercase flex items-center"><Settings className="w-5 h-5 mr-2 stroke-[3]"/> ตั้งค่าเวลา</h3>
+                <button onClick={() => setShowScheduleModal(false)} className="w-8 h-8 flex items-center justify-center border-2 border-slate-900 bg-white hover:bg-slate-900 hover:text-white"><X className="w-5 h-5 stroke-[3]" /></button>
+              </div>
+              <div className="p-6 bg-slate-50 space-y-4">
+                <label className="flex items-center space-x-3 p-3 border-2 border-slate-900 bg-white cursor-pointer hover:bg-indigo-50 shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]">
+                  <input type="checkbox" checked={schedule.isAuto} onChange={(e) => setSchedule({...schedule, isAuto: e.target.checked})} className="w-5 h-5 accent-slate-900" />
+                  <span className="font-black text-sm">เปิดใช้งานอัตโนมัติตามเวลา</span>
+                </label>
+                <div className={`space-y-4 ${!schedule.isAuto ? 'opacity-50 pointer-events-none' : ''}`}>
+                  <div><label className="text-xs font-black block mb-1">เวลาเปิดระบบ</label><input type="datetime-local" value={schedule.start} onChange={(e) => setSchedule({...schedule, start: e.target.value})} className="w-full border-2 border-slate-900 px-3 py-2 text-sm font-bold bg-white" /></div>
+                  <div><label className="text-xs font-black block mb-1">เวลาปิดระบบ</label><input type="datetime-local" value={schedule.end} onChange={(e) => setSchedule({...schedule, end: e.target.value})} className="w-full border-2 border-slate-900 px-3 py-2 text-sm font-bold bg-white" /></div>
+                </div>
+              </div>
+              <div className="p-5 border-t-4 border-slate-900 bg-white flex justify-end gap-3">
+                <button onClick={() => setShowScheduleModal(false)} className="px-4 py-2 border-2 border-slate-900 font-black text-sm bg-indigo-400 hover:bg-indigo-500 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] active:shadow-none active:translate-y-1 transition-all">ตกลง</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+      </div>
+    </>
+  );
+}
