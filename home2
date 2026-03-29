@@ -1,0 +1,790 @@
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { 
+  Users, BookOpen, Clock, CheckCircle, 
+  Search, Filter, Upload, Download, X, Database,
+  LayoutGrid, Plus, Save, Power, Edit2, Trash2,
+  Printer, Settings, Calendar, UserCog, AlertTriangle, FileText,
+  List, Bold, Italic, MapPin, CheckSquare, Square, Info, Check,
+  ChevronDown, ChevronLeft, ChevronRight, Activity
+} from 'lucide-react';
+
+// --- MOCK DATA ---
+const INITIAL_CLUBS = [
+  { id: 'c1', name: 'ชมรมดนตรีสากล', description: '<b>เรียนรู้ทักษะดนตรีพื้นฐาน</b><ul><li>กีตาร์โปร่งและไฟฟ้า</li><li>กลองชุดและเบส</li></ul>', location: 'ห้องดนตรี อาคาร 2', quota: 30, enrolled: 30, teachers: ['ครูสมปอง', 'ครูสมศรี'] },
+  { id: 'c2', name: 'ชมรมวิทยาศาสตร์', description: 'ทดลองทางวิทยาศาสตร์และทำโครงงาน', location: 'ห้อง Lab 1', quota: 25, enrolled: 22, teachers: ['ครูใจดี'] },
+  { id: 'c3', name: 'ชมรมศิลปะ', description: 'วาดภาพสีน้ำและสีอะคริลิค', location: 'ห้องศิลปะ อาคาร 4', quota: 20, enrolled: 18, teachers: ['ครูสมชาย'] },
+  { id: 'c4', name: 'ชมรมกีฬาอีสปอร์ต', description: '<b>ฝึกฝนทักษะ E-Sports</b>', location: 'ห้องคอมพิวเตอร์ 3', quota: 40, enrolled: 40, teachers: ['ครูเอก', 'ครูวิทย์'] },
+].sort((a, b) => (b.enrolled / b.quota) - (a.enrolled / a.quota));
+
+const INITIAL_STUDENTS = [
+  { id: 'r1', studentId: '10005', name: 'เด็กชายสมชาย รักดี', room: 'ม.1/1', club: 'ชมรมดนตรีสากล' },
+  { id: 'r2', studentId: '10012', name: 'เด็กหญิงอารยา ใจกว้าง', room: 'ม.1/2', club: 'ชมรมวิทยาศาสตร์' },
+  { id: 'r3', studentId: '10001', name: 'เด็กชายกานต์ อดทน', room: 'ม.1/3', club: 'ชมรมกีฬาอีสปอร์ต' },
+  { id: 'r4', studentId: '10022', name: 'เด็กหญิงปิติ ยินดี', room: 'ม.1/1', club: 'ชมรมศิลปะ' },
+  { id: 'r5', studentId: '10033', name: 'เด็กชายชูใจ สดใส', room: 'ม.1/4', club: 'ยังไม่เลือก' },
+  { id: 'r6', studentId: '10008', name: 'เด็กหญิงวิภาดา มานี', room: 'ม.1/2', club: 'ชมรมวิทยาศาสตร์' },
+  { id: 'r7', studentId: '10015', name: 'เด็กชายดำรง มั่นคง', room: 'ม.1/5', club: 'ยังไม่เลือก' },
+  { id: 'r8', studentId: '10002', name: 'เด็กหญิงขวัญใจ ไร้ทุกข์', room: 'ม.1/1', club: 'ชมรมดนตรีสากล' },
+  { id: 'r9', studentId: '10041', name: 'เด็กชายสมหมาย สายเสมอ', room: 'ม.1/3', club: 'ชมรมศิลปะ' },
+  { id: 'r10', studentId: '10042', name: 'เด็กหญิงดวงใจ ใสสะอาด', room: 'ม.1/4', club: 'ยังไม่เลือก' },
+  { id: 'r11', studentId: '10043', name: 'เด็กชายกฤษดา นานา', room: 'ม.1/1', club: 'ชมรมดนตรีสากล' },
+  { id: 'r12', studentId: '10044', name: 'เด็กหญิงวิลาวัลย์ วันดี', room: 'ม.1/2', club: 'ชมรมวิทยาศาสตร์' },
+  { id: 'r13', studentId: '10045', name: 'เด็กชายธนาธิป ทิพย์', room: 'ม.1/5', club: 'ชมรมกีฬาอีสปอร์ต' },
+];
+
+// --- COMPONENTS ---
+const SimpleEditor = ({ value, onChange }) => {
+  const editorRef = useRef(null);
+  useEffect(() => {
+    if (editorRef.current && editorRef.current.innerHTML !== value) editorRef.current.innerHTML = value || '';
+  }, []); 
+  const handleInput = () => onChange(editorRef.current.innerHTML);
+  const executeCommand = (cmd) => { document.execCommand(cmd, false, null); editorRef.current.focus(); handleInput(); };
+
+  return (
+    <div className="border-2 border-slate-900 bg-white shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] focus-within:-translate-y-1 transition-transform">
+      <div className="border-b-2 border-slate-900 p-2 flex gap-2 bg-slate-100">
+        <button type="button" onClick={() => executeCommand('bold')} className="w-8 h-8 flex items-center justify-center hover:bg-slate-300 border-2 border-transparent hover:border-slate-900 transition-colors"><Bold className="w-4 h-4 text-slate-900 stroke-[3]" /></button>
+        <button type="button" onClick={() => executeCommand('italic')} className="w-8 h-8 flex items-center justify-center hover:bg-slate-300 border-2 border-transparent hover:border-slate-900 transition-colors"><Italic className="w-4 h-4 text-slate-900 stroke-[3]" /></button>
+        <div className="w-0.5 h-6 bg-slate-300 self-center mx-1"></div>
+        <button type="button" onClick={() => executeCommand('insertUnorderedList')} className="w-8 h-8 flex items-center justify-center hover:bg-slate-300 border-2 border-transparent hover:border-slate-900 transition-colors"><List className="w-5 h-5 text-slate-900 stroke-[3]" /></button>
+      </div>
+      <div ref={editorRef} contentEditable onInput={handleInput} onBlur={handleInput} className="p-4 min-h-[120px] outline-none text-sm font-medium bg-white [&_ul]:list-disc [&_ul]:list-inside [&_ul]:my-2 [&_li]:mb-1 [&_b]:font-black [&_i]:italic" placeholder="พิมพ์รายละเอียดชมรม..." />
+    </div>
+  );
+};
+
+// 🌟 CUSTOM BRUTALIST DROPDOWN COMPONENT 🌟
+const BrutalistSelect = ({ value, onChange, options, placeholder, icon: Icon, className = '' }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (ref.current && !ref.current.contains(event.target)) setIsOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const selectedOption = options.find(o => o.value === value) || options[0];
+
+  return (
+    <div className={`relative ${className}`} ref={ref}>
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full flex items-center justify-between border-2 border-slate-900 px-3 py-2 bg-white text-sm font-bold shadow-[2px_2px_0px_0px_rgba(15,23,42,1)] focus:outline-none focus:-translate-y-0.5 transition-transform text-left"
+      >
+        <div className="flex items-center truncate">
+          {Icon && <Icon className="w-4 h-4 mr-2 text-slate-500 shrink-0" />}
+          <span className="truncate">{selectedOption?.label || placeholder}</span>
+        </div>
+        <ChevronDown className={`w-4 h-4 ml-2 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+      </button>
+
+      {isOpen && (
+        <div className="absolute top-[calc(100%+4px)] left-0 w-full bg-white border-2 border-slate-900 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] z-50 max-h-60 overflow-y-auto">
+          {options.map((opt, index) => (
+            <button
+              key={index}
+              type="button"
+              onClick={() => { if(!opt.disabled) { onChange(opt.value); setIsOpen(false); } }}
+              className={`w-full text-left px-3 py-2.5 text-sm font-bold border-b-2 border-slate-100 last:border-b-0 transition-colors 
+                ${opt.disabled ? 'opacity-50 bg-slate-100 cursor-not-allowed text-slate-500' : 'hover:bg-emerald-200 cursor-pointer'} 
+                ${value === opt.value && !opt.disabled ? 'bg-emerald-300' : ''}
+              `}
+              disabled={opt.disabled}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default function AdminDashboard() {
+  const [isSystemOpen, setIsSystemOpen] = useState(true);
+  const [clubs, setClubs] = useState(INITIAL_CLUBS);
+  const [students, setStudents] = useState(INITIAL_STUDENTS);
+
+  // [TIME SETTINGS]
+  const [showTimeModal, setShowTimeModal] = useState(false);
+  const [timeConfig, setTimeConfig] = useState({ start: '', end: '' });
+
+  // [FILTERS & SEARCH]
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterRoom, setFilterRoom] = useState('all');
+  const [filterStatus, setFilterStatus] = useState('all');
+
+  // [PAGINATION]
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10;
+
+  // [CLUB MANAGEMENT]
+  const [showClubModal, setShowClubModal] = useState(false);
+  const [modalMode, setModalMode] = useState('add'); 
+  const [clubForm, setClubForm] = useState({ id: '', name: '', description: '', location: '', quota: '', teachers: [] });
+  const [teacherInput, setTeacherInput] = useState('');
+  const [clubError, setClubError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // [STUDENT EDIT & BULK ACTIONS]
+  const [showStudentModal, setShowStudentModal] = useState(false);
+  const [editingStudent, setEditingStudent] = useState(null);
+  const [newClubSelect, setNewClubSelect] = useState('');
+  const [studentError, setStudentError] = useState('');
+  
+  const [selectedStudents, setSelectedStudents] = useState([]);
+  const [showBulkModal, setShowBulkModal] = useState(false);
+
+  // [OTHERS]
+  const [toasts, setToasts] = useState([]);
+
+  // --- HELPERS & LOGIC ---
+  const addToast = (message, type = 'success') => {
+    const id = Date.now();
+    setToasts(prev => [...prev, { id, message, type }]);
+    setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 3000);
+  };
+
+  const ROOM_LIST = [...new Set(students.map(s => s.room))].sort();
+  const CLUB_LIST = [...new Set(clubs.map(item => item.name))].sort();
+
+  // คำนวณ Dashboard Stats แบบ Dynamic
+  const dashboardStats = useMemo(() => {
+    const totalStudents = students.length;
+    const pending = students.filter(s => s.club === 'ยังไม่เลือก').length;
+    const registered = totalStudents - pending;
+    const totalQuota = clubs.reduce((acc, c) => acc + c.quota, 0);
+    return { totalStudents, registered, pending, totalQuota };
+  }, [students, clubs]);
+
+  // กรองและเรียงข้อมูล
+  const filteredAndSortedData = useMemo(() => {
+    return students.filter(item => {
+      const matchSearch = item.name.includes(searchTerm) || item.studentId.includes(searchTerm);
+      const matchRoom = filterRoom === 'all' || item.room === filterRoom;
+      const matchStatus = filterStatus === 'all' 
+        ? true 
+        : filterStatus === 'pending' 
+          ? item.club === 'ยังไม่เลือก' 
+          : item.club === filterStatus;
+      return matchSearch && matchRoom && matchStatus;
+    });
+  }, [students, searchTerm, filterRoom, filterStatus]);
+
+  useEffect(() => { setCurrentPage(1); }, [searchTerm, filterRoom, filterStatus]);
+
+  // คำนวณข้อมูลสำหรับ Pagination
+  const totalPages = Math.ceil(filteredAndSortedData.length / itemsPerPage) || 1;
+  const paginatedData = useMemo(() => {
+    const startIndex = (currentPage - 1) * itemsPerPage;
+    return filteredAndSortedData.slice(startIndex, startIndex + itemsPerPage);
+  }, [filteredAndSortedData, currentPage]);
+
+  const toggleStudentSelection = (id) => {
+    setSelectedStudents(prev => prev.includes(id) ? prev.filter(sId => sId !== id) : [...prev, id]);
+  };
+
+  const toggleAllSelectionsOnPage = () => {
+    const pageIds = paginatedData.map(s => s.id);
+    const allSelected = pageIds.every(id => selectedStudents.includes(id));
+    if (allSelected) {
+      setSelectedStudents(prev => prev.filter(id => !pageIds.includes(id)));
+    } else {
+      const toAdd = pageIds.filter(id => !selectedStudents.includes(id));
+      setSelectedStudents(prev => [...prev, ...toAdd]);
+    }
+  };
+
+  // --- OPTIONS FOR DROPDOWNS ---
+  const roomOptions = [
+    { label: 'ทุกห้องเรียน', value: 'all' },
+    ...ROOM_LIST.map(r => ({ label: r, value: r }))
+  ];
+  const statusOptions = [
+    { label: 'ทุกสถานะ/ชมรม', value: 'all' },
+    { label: '⚠️ ยังไม่เลือกชมรม', value: 'pending' },
+    ...CLUB_LIST.map(c => ({ label: `📌 ${c}`, value: c }))
+  ];
+
+  const getPaginationButtons = () => {
+    let pages = [];
+    for (let i = 1; i <= totalPages; i++) {
+      if (i === 1 || i === totalPages || (i >= currentPage - 1 && i <= currentPage + 1)) {
+        pages.push(i);
+      } else if (pages[pages.length - 1] !== '...') {
+        pages.push('...');
+      }
+    }
+    return pages;
+  };
+
+  // --- ACTIONS ---
+  const handleSaveTime = () => {
+    if (!timeConfig.start || !timeConfig.end) {
+      addToast('กรุณาระบุเวลาให้ครบถ้วน', 'error');
+      return;
+    }
+    if (new Date(timeConfig.end) <= new Date(timeConfig.start)) {
+      addToast('เวลาสิ้นสุดต้องมากกว่าเวลาเริ่มต้น', 'error');
+      return;
+    }
+    setShowTimeModal(false);
+    addToast('บันทึกเวลาเปิด-ปิดระบบสำเร็จ');
+  };
+
+  const handleImportCSV = (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const lines = e.target.result.split('\n').map(line => line.trim()).filter(line => line);
+      if (lines.length < 2) return addToast("ไฟล์ CSV ต้องมีข้อมูลอย่างน้อย 1 แถว", "error");
+      
+      const newStudents = lines.slice(1).map((line, index) => {
+        const cols = line.split(',').map(c => c.replace(/^"|"$/g, '').trim());
+        return { id: `imp_${Date.now()}_${index}`, studentId: cols[0] || `N/A`, name: cols[1] || 'ไม่ระบุชื่อ', room: cols[2] || '-', club: cols[3] || 'ยังไม่เลือก' };
+      });
+      setStudents(prev => [...prev, ...newStudents]);
+      addToast(`นำเข้าข้อมูลสำเร็จ ${newStudents.length} รายการ`);
+      event.target.value = ''; 
+    };
+    reader.readAsText(file);
+  };
+
+  const handleSaveClub = () => {
+    if (!clubForm.name.trim() || !clubForm.quota) return setClubError('กรุณากรอกชื่อชมรมและจำนวนที่รับให้ครบถ้วน');
+    const parsedQuota = parseInt(clubForm.quota, 10);
+    if (isNaN(parsedQuota) || parsedQuota <= 0) return setClubError('จำนวนรับต้องเป็นตัวเลขมากกว่า 0');
+
+    if (modalMode === 'add') {
+      if (clubs.some(c => c.name === clubForm.name.trim())) return setClubError('ชื่อชมรมนี้มีอยู่แล้วในระบบ');
+      setClubs([...clubs, { id: `c_${Date.now()}`, name: clubForm.name.trim(), description: clubForm.description, location: clubForm.location, quota: parsedQuota, enrolled: 0, teachers: clubForm.teachers }]);
+      addToast('เพิ่มชมรมใหม่เรียบร้อยแล้ว');
+    } else {
+      const oldClub = clubs.find(c => c.id === clubForm.id);
+      if (parsedQuota < oldClub.enrolled) return setClubError(`ไม่สามารถลดโควตาต่ำกว่าจำนวนเด็กที่มีอยู่ (${oldClub.enrolled} คน) ได้`);
+      
+      const updatedName = clubForm.name.trim();
+      setClubs(clubs.map(c => c.id === clubForm.id ? { ...c, name: updatedName, description: clubForm.description, location: clubForm.location, quota: parsedQuota, teachers: clubForm.teachers } : c));
+      
+      if (oldClub.name !== updatedName) {
+        setStudents(students.map(s => s.club === oldClub.name ? { ...s, club: updatedName } : s));
+      }
+      addToast('อัปเดตข้อมูลชมรมสำเร็จ');
+    }
+    setShowClubModal(false);
+  };
+
+  const handleDeleteClub = () => {
+    if (!confirmDelete) return setConfirmDelete(true);
+    const clubToDelete = clubs.find(c => c.id === clubForm.id);
+    if (clubToDelete.enrolled > 0) setStudents(students.map(s => s.club === clubToDelete.name ? { ...s, club: 'ยังไม่เลือก' } : s));
+    setClubs(clubs.filter(c => c.id !== clubForm.id));
+    addToast('ลบชมรมออกจากระบบแล้ว', 'error');
+    setShowClubModal(false);
+  };
+
+  const handleBulkMove = () => {
+    if (!newClubSelect) return setStudentError('กรุณาเลือกชมรมปลายทาง');
+    
+    if (newClubSelect !== 'ยังไม่เลือก') {
+      const targetClub = clubs.find(c => c.name === newClubSelect);
+      const currentEnrolled = targetClub.enrolled;
+      const incomingCount = selectedStudents.filter(id => {
+        const s = students.find(st => st.id === id);
+        return s && s.club !== newClubSelect;
+      }).length;
+
+      if (currentEnrolled + incomingCount > targetClub.quota) {
+        return setStudentError(`ชมรมปลายทางรับได้อีกแค่ ${targetClub.quota - currentEnrolled} คน (คุณเลือกมา ${incomingCount} คน)`);
+      }
+    }
+
+    setStudents(prev => prev.map(s => selectedStudents.includes(s.id) ? { ...s, club: newClubSelect } : s));
+    
+    setTimeout(() => {
+      setClubs(prevClubs => prevClubs.map(c => {
+        const newEnrolled = students.filter(s => {
+          const isSelected = selectedStudents.includes(s.id);
+          const finalClub = isSelected ? newClubSelect : s.club;
+          return finalClub === c.name;
+        }).length;
+        return { ...c, enrolled: newEnrolled };
+      }));
+    }, 0);
+
+    addToast(`ย้ายนักเรียน ${selectedStudents.length} คนสำเร็จ`);
+    setSelectedStudents([]);
+    setShowBulkModal(false);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 pb-10">
+      
+      {/* TOASTS CONTAINER */}
+      <div className="fixed bottom-6 right-6 z-[100] flex flex-col gap-3 pointer-events-none">
+        {toasts.map(toast => (
+          <div key={toast.id} className={`pointer-events-auto px-4 py-3 border-4 border-slate-900 flex items-center shadow-[6px_6px_0px_0px_rgba(15,23,42,1)] animate-in slide-in-from-right-8 fade-in ${toast.type === 'error' ? 'bg-rose-400' : 'bg-emerald-400'}`}>
+            {toast.type === 'error' ? <AlertTriangle className="w-5 h-5 mr-3 stroke-[3]" /> : <CheckCircle className="w-5 h-5 mr-3 stroke-[3]" />}
+            <span className="font-black text-sm uppercase">{toast.message}</span>
+          </div>
+        ))}
+      </div>
+
+      {/* TOP NAV */}
+      <nav className="bg-white border-b-4 border-slate-900 sticky top-0 z-30 shadow-sm print:hidden">
+        <div className="max-w-[1400px] mx-auto px-6 h-16 flex items-center justify-between">
+          <div className="flex items-center space-x-3">
+            <div className="w-8 h-8 bg-slate-900 flex items-center justify-center transform -rotate-3"><BookOpen className="w-4 h-4 text-white" /></div>
+            <div><h1 className="text-xl font-black leading-none uppercase tracking-tight">AdminPanel</h1></div>
+          </div>
+          <div className="flex items-center space-x-4">
+            {/* ปุ่มตั้งเวลา */}
+            <button 
+              onClick={() => setShowTimeModal(true)}
+              className="hidden sm:flex items-center space-x-1 px-3 py-1.5 border-2 border-slate-900 bg-yellow-300 hover:bg-yellow-400 text-xs font-black shadow-[2px_2px_0px_0px_rgba(15,23,42,1)] active:translate-y-0.5 active:shadow-none transition-all"
+            >
+              <Calendar className="w-4 h-4 mr-1" />
+              <span>ตั้งเวลา</span>
+            </button>
+
+            {/* ปุ่มเปิดปิดระบบ */}
+            <div className="flex items-center border-2 border-slate-900 bg-slate-100 shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]">
+              <span className="text-xs font-black uppercase px-2 hidden sm:inline-block">สถานะระบบ</span>
+              <button onClick={() => setIsSystemOpen(!isSystemOpen)} className={`flex items-center space-x-1 px-3 py-1.5 text-xs font-black border-l-2 border-slate-900 transition-colors ${isSystemOpen ? 'bg-emerald-400 hover:bg-emerald-500' : 'bg-rose-400 hover:bg-rose-500'}`}>
+                <Power className="w-3 h-3 stroke-[3]" /><span>{isSystemOpen ? 'เปิดรับ' : 'ปิดรับ'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      <main className="max-w-[1400px] mx-auto px-6 py-8">
+        
+        {/* DASHBOARD STATS (กลับมาแล้ว!) */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+          <div className="bg-blue-300 border-4 border-slate-900 p-4 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] hover:-translate-y-1 transition-transform">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="font-black uppercase text-sm">นักเรียนทั้งหมด</h3>
+              <Users className="w-5 h-5" />
+            </div>
+            <p className="text-3xl font-black">{dashboardStats.totalStudents}</p>
+          </div>
+          <div className="bg-emerald-300 border-4 border-slate-900 p-4 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] hover:-translate-y-1 transition-transform">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="font-black uppercase text-sm">เลือกชมรมแล้ว</h3>
+              <CheckCircle className="w-5 h-5" />
+            </div>
+            <p className="text-3xl font-black">{dashboardStats.registered}</p>
+          </div>
+          <div className="bg-rose-300 border-4 border-slate-900 p-4 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] hover:-translate-y-1 transition-transform">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="font-black uppercase text-sm">รอดำเนินการ</h3>
+              <Clock className="w-5 h-5" />
+            </div>
+            <p className="text-3xl font-black">{dashboardStats.pending}</p>
+          </div>
+          <div className="bg-yellow-300 border-4 border-slate-900 p-4 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] hover:-translate-y-1 transition-transform">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="font-black uppercase text-sm">โควตารวมทั้งหมด</h3>
+              <Database className="w-5 h-5" />
+            </div>
+            <p className="text-3xl font-black">{dashboardStats.totalQuota}</p>
+          </div>
+        </div>
+        
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+          
+          {/* LEFT: CLUB LIST */}
+          <div className="xl:col-span-1 bg-white border-4 border-slate-900 flex flex-col h-[850px] shadow-[8px_8px_0px_0px_rgba(15,23,42,1)]">
+            <div className="p-4 border-b-4 border-slate-900 flex justify-between items-center bg-indigo-200">
+              <h3 className="font-black text-lg uppercase tracking-tight flex items-center gap-2"><LayoutGrid className="w-5 h-5" /> รายชื่อชมรม</h3>
+              <button onClick={() => {setModalMode('add'); setClubForm({ id: '', name: '', description: '', location: '', quota: '', teachers: [] }); setClubError(''); setShowClubModal(true);}} className="w-8 h-8 flex items-center justify-center border-2 border-slate-900 bg-emerald-400 hover:bg-emerald-500 hover:-translate-y-0.5 transition-all shadow-[2px_2px_0px_0px_rgba(15,23,42,1)] active:shadow-none active:translate-y-0.5">
+                <Plus className="w-5 h-5 stroke-[3]" />
+              </button>
+            </div>
+            
+            <div className="p-4 flex-1 overflow-y-auto space-y-4 bg-slate-50">
+              {clubs.map(club => (
+                <div key={club.id} className="p-3 border-2 border-slate-900 bg-white hover:-translate-y-1 hover:shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] transition-all group relative">
+                  <div className="pr-8 mb-2">
+                    <h4 className="font-black text-base leading-tight text-slate-900">{club.name}</h4>
+                    {club.location && (
+                      <p className="text-xs font-bold text-slate-500 flex items-center mt-1">
+                        <MapPin className="w-3 h-3 mr-1" /> {club.location}
+                      </p>
+                    )}
+                    <div className="flex gap-1 mt-2 flex-wrap">
+                      {club.teachers?.map((t, i) => <span key={i} className="text-[10px] bg-slate-100 border border-slate-300 px-1.5 py-0.5 font-bold text-slate-600 rounded-sm">{t}</span>)}
+                    </div>
+                  </div>
+                  <button onClick={() => {setModalMode('edit'); setClubForm({...club, teachers: club.teachers ? [...club.teachers] : []}); setConfirmDelete(false); setClubError(''); setShowClubModal(true);}} className="absolute top-2 right-2 p-1.5 border-2 border-transparent group-hover:border-slate-900 bg-transparent group-hover:bg-yellow-300 transition-all shadow-none group-hover:shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]"><Edit2 className="w-3.5 h-3.5 stroke-[3]" /></button>
+                  
+                  <div className="flex justify-between items-end mb-1.5 mt-2">
+                    <span className="text-[10px] font-black uppercase text-slate-500">สมัครแล้ว</span>
+                    <p className="text-sm font-black">{club.enrolled} <span className="text-slate-400">/ {club.quota}</span></p>
+                  </div>
+                  <div className="w-full h-2.5 border-2 border-slate-900 bg-slate-100">
+                    <div className={`h-full ${club.enrolled >= club.quota ? 'bg-rose-500' : 'bg-emerald-500'} border-r-2 border-slate-900`} style={{ width: `${Math.min((club.enrolled / club.quota) * 100, 100)}%` }}></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* RIGHT: STUDENT LIST */}
+          <div className="xl:col-span-2 bg-white border-4 border-slate-900 flex flex-col h-[850px] shadow-[8px_8px_0px_0px_rgba(15,23,42,1)] relative">
+            
+            {/* BULK ACTION BAR (Floating) */}
+            {selectedStudents.length > 0 && (
+              <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 bg-slate-900 text-white px-6 py-3 border-4 border-emerald-400 shadow-[8px_8px_0px_0px_rgba(52,211,153,1)] flex items-center gap-4 animate-in slide-in-from-top-4 fade-in">
+                <span className="font-black text-sm uppercase">เลือกไว้ {selectedStudents.length} คน</span>
+                <button onClick={() => {setNewClubSelect(''); setStudentError(''); setShowBulkModal(true);}} className="bg-emerald-400 text-slate-900 px-4 py-1.5 text-xs font-black border-2 border-transparent hover:border-white transition-all">
+                  ย้ายชมรมพร้อมกัน
+                </button>
+                <button onClick={() => setSelectedStudents([])} className="p-1 hover:bg-slate-700 rounded"><X className="w-4 h-4" /></button>
+              </div>
+            )}
+
+            <div className="p-4 border-b-4 border-slate-900 bg-yellow-200 flex flex-col gap-4">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <h3 className="font-black text-lg uppercase tracking-tight flex items-center"><Users className="w-5 h-5 mr-2" /> รายชื่อนักเรียน ({filteredAndSortedData.length})</h3>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <label className="cursor-pointer flex items-center space-x-1 px-3 py-1.5 border-2 border-slate-900 bg-blue-300 hover:bg-blue-400 text-xs font-black shadow-[2px_2px_0px_0px_rgba(15,23,42,1)] active:translate-y-0.5 transition-all">
+                    <Upload className="w-3.5 h-3.5" /><span>นำเข้า</span><input type="file" hidden accept=".csv" onChange={handleImportCSV} />
+                  </label>
+                  <button className="flex items-center space-x-1 px-3 py-1.5 border-2 border-slate-900 bg-white hover:bg-slate-100 text-xs font-black shadow-[2px_2px_0px_0px_rgba(15,23,42,1)] active:translate-y-0.5 transition-all"><Printer className="w-3.5 h-3.5" /><span>พิมพ์</span></button>
+                </div>
+              </div>
+
+              {/* ADVANCED FILTERS WITH CUSTOM DROPDOWN */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="relative">
+                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                  <input type="text" placeholder="ค้นหาชื่อ, รหัส..." className="w-full pl-9 pr-4 py-2 bg-white border-2 border-slate-900 text-sm font-bold focus:outline-none focus:-translate-y-0.5 transition-transform shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                </div>
+                
+                {/* Custom Brutalist Select for Room */}
+                <BrutalistSelect 
+                  value={filterRoom} 
+                  onChange={setFilterRoom} 
+                  options={roomOptions}
+                  className="w-full z-20"
+                />
+
+                {/* Custom Brutalist Select for Status */}
+                <BrutalistSelect 
+                  value={filterStatus} 
+                  onChange={setFilterStatus} 
+                  options={statusOptions}
+                  className="w-full z-10"
+                />
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-auto bg-slate-50 relative">
+              <table className="w-full text-left border-collapse min-w-[500px]">
+                <thead className="sticky top-0 bg-slate-900 text-white z-10 border-b-4 border-slate-900">
+                  <tr>
+                    <th className="py-3 px-4 w-12 text-center">
+                      <button onClick={toggleAllSelectionsOnPage} className="text-white hover:text-emerald-400 transition-colors">
+                        {paginatedData.length > 0 && paginatedData.every(s => selectedStudents.includes(s.id)) ? <CheckSquare className="w-5 h-5 mx-auto" /> : <Square className="w-5 h-5 mx-auto" />}
+                      </button>
+                    </th>
+                    <th className="py-3 px-4 text-xs font-black uppercase tracking-wider">นักเรียน</th>
+                    <th className="py-3 px-4 text-xs font-black uppercase text-center border-l-2 border-slate-700 w-20">ห้อง</th>
+                    <th className="py-3 px-4 text-xs font-black uppercase border-l-2 border-slate-700">ชมรมที่เลือก</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y-2 divide-slate-200">
+                  {paginatedData.map((reg) => (
+                    <tr key={reg.id} className={`hover:bg-yellow-50 transition-colors group cursor-pointer ${selectedStudents.includes(reg.id) ? 'bg-emerald-50' : 'bg-white'}`} onClick={() => toggleStudentSelection(reg.id)}>
+                      <td className="py-3 px-4 text-center">
+                        {selectedStudents.includes(reg.id) ? <CheckSquare className="w-5 h-5 text-emerald-600 mx-auto" /> : <Square className="w-5 h-5 text-slate-300 mx-auto group-hover:text-slate-400" />}
+                      </td>
+                      <td className="py-3 px-4">
+                        <p className="text-sm font-black text-slate-900">{reg.name}</p>
+                        <p className="text-[10px] font-bold text-slate-500 uppercase">ID: {reg.studentId}</p>
+                      </td>
+                      <td className="py-3 px-4 text-center border-l-2 border-slate-100"><span className="text-sm font-bold text-slate-800">{reg.room}</span></td>
+                      <td className="py-3 px-4 border-l-2 border-slate-100 flex items-center justify-between">
+                        {reg.club !== 'ยังไม่เลือก' ? (
+                          <span className="inline-block px-2.5 py-1 border-2 border-slate-900 bg-indigo-100 text-xs font-black truncate max-w-[150px] shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]">{reg.club}</span>
+                        ) : (
+                          <span className="inline-block px-2.5 py-1 border-2 border-slate-300 border-dashed text-slate-400 text-xs font-bold bg-slate-50">รอดำเนินการ</span>
+                        )}
+                        
+                        <button onClick={(e) => {e.stopPropagation(); setEditingStudent(reg); setNewClubSelect(reg.club); setStudentError(''); setShowStudentModal(true);}} className="p-1.5 bg-white border-2 border-slate-900 hover:bg-blue-300 opacity-0 group-hover:opacity-100 transition-all shadow-[2px_2px_0px_0px_rgba(15,23,42,1)] ml-2">
+                          <UserCog className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {paginatedData.length === 0 && (
+                    <tr>
+                      <td colSpan="4" className="text-center py-16 text-slate-400 font-bold flex flex-col items-center border-b-0">
+                        <FileText className="w-10 h-10 mb-3 opacity-30" />
+                        ไม่พบข้อมูลที่ตรงกับเงื่อนไข
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* PAGINATION FOOTER */}
+            <div className="p-4 border-t-4 border-slate-900 bg-white flex flex-col sm:flex-row justify-between items-center gap-4">
+              <span className="text-sm font-bold text-slate-500">
+                แสดง {filteredAndSortedData.length === 0 ? 0 : ((currentPage - 1) * itemsPerPage) + 1} - {Math.min(currentPage * itemsPerPage, filteredAndSortedData.length)} จาก {filteredAndSortedData.length} รายการ
+              </span>
+              
+              <div className="flex items-center gap-1.5">
+                <button 
+                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))} 
+                  disabled={currentPage === 1}
+                  className="w-8 h-8 flex items-center justify-center border-2 border-slate-900 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-white disabled:cursor-not-allowed shadow-[2px_2px_0px_0px_rgba(15,23,42,1)] active:translate-y-0.5 active:shadow-none transition-all"
+                >
+                  <ChevronLeft className="w-4 h-4 stroke-[3]" />
+                </button>
+
+                {getPaginationButtons().map((page, index) => (
+                  page === '...' ? (
+                    <span key={`dots-${index}`} className="w-8 h-8 flex items-center justify-center font-black text-slate-400">...</span>
+                  ) : (
+                    <button 
+                      key={page} 
+                      onClick={() => setCurrentPage(page)}
+                      className={`w-8 h-8 flex items-center justify-center border-2 border-slate-900 font-black text-sm shadow-[2px_2px_0px_0px_rgba(15,23,42,1)] active:translate-y-0.5 active:shadow-none transition-all
+                        ${currentPage === page ? 'bg-slate-900 text-white shadow-none translate-y-0.5' : 'bg-white hover:bg-slate-100'}`}
+                    >
+                      {page}
+                    </button>
+                  )
+                ))}
+
+                <button 
+                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} 
+                  disabled={currentPage === totalPages || totalPages === 0}
+                  className="w-8 h-8 flex items-center justify-center border-2 border-slate-900 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-white disabled:cursor-not-allowed shadow-[2px_2px_0px_0px_rgba(15,23,42,1)] active:translate-y-0.5 active:shadow-none transition-all"
+                >
+                  <ChevronRight className="w-4 h-4 stroke-[3]" />
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </main>
+
+      {/* =========================================================
+          MODALS
+          ========================================================= */}
+
+      {/* TIME SETTINGS MODAL */}
+      {showTimeModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+          <div className="bg-white border-4 border-slate-900 w-full max-w-md shadow-[12px_12px_0px_0px_rgba(15,23,42,1)] animate-in zoom-in-95">
+            <div className="flex justify-between items-center p-5 border-b-4 border-slate-900 bg-yellow-300">
+              <h3 className="text-lg font-black uppercase flex items-center tracking-tight"><Activity className="w-5 h-5 mr-2" /> ตั้งเวลาเปิด-ปิดระบบ</h3>
+              <button onClick={() => setShowTimeModal(false)} className="w-8 h-8 flex items-center justify-center border-2 border-slate-900 bg-white hover:bg-slate-900 hover:text-white transition-colors"><X className="w-5 h-5 stroke-[3]" /></button>
+            </div>
+            <div className="p-6 bg-slate-50 space-y-5">
+              <div>
+                <label className="text-xs font-black uppercase text-slate-900 mb-2 block">เวลาเริ่มต้น</label>
+                <input 
+                  type="datetime-local" 
+                  value={timeConfig.start}
+                  onChange={e => setTimeConfig({...timeConfig, start: e.target.value})}
+                  className="w-full border-2 border-slate-900 px-3 py-2.5 font-bold bg-white focus:outline-none focus:-translate-y-1 transition-transform shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]" 
+                />
+              </div>
+              <div>
+                <label className="text-xs font-black uppercase text-slate-900 mb-2 block">เวลาสิ้นสุด</label>
+                <input 
+                  type="datetime-local" 
+                  value={timeConfig.end}
+                  onChange={e => setTimeConfig({...timeConfig, end: e.target.value})}
+                  className="w-full border-2 border-slate-900 px-3 py-2.5 font-bold bg-white focus:outline-none focus:-translate-y-1 transition-transform shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]" 
+                />
+              </div>
+              <p className="text-[11px] font-bold text-slate-500">หมายเหตุ: หากต้องการปิดระบบทันที ให้ใช้ปุ่ม "สถานะระบบ" ที่แถบเมนูด้านบน</p>
+            </div>
+            <div className="p-5 border-t-4 border-slate-900 bg-white flex justify-end gap-3">
+              <button onClick={() => setShowTimeModal(false)} className="px-5 py-2 border-2 border-slate-900 font-black text-sm hover:bg-slate-100">ยกเลิก</button>
+              <button onClick={handleSaveTime} className="px-5 py-2 border-2 border-slate-900 font-black text-sm bg-slate-900 text-white hover:bg-slate-800 flex items-center shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] active:translate-y-1 active:shadow-none transition-all">
+                <Save className="w-4 h-4 mr-2" /> บันทึกเวลา
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ADD/EDIT CLUB MODAL */}
+      {showClubModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+          <div className="bg-white border-4 border-slate-900 w-full max-w-2xl max-h-[90vh] flex flex-col shadow-[16px_16px_0px_0px_rgba(15,23,42,1)] animate-in zoom-in-95 duration-200">
+            <div className={`flex justify-between items-center p-6 border-b-4 border-slate-900 ${modalMode === 'add' ? 'bg-emerald-300' : 'bg-yellow-300'}`}>
+              <h3 className="text-2xl font-black uppercase flex items-center tracking-tight">
+                {modalMode === 'add' ? <Plus className="w-6 h-6 mr-2 stroke-[3]" /> : <Edit2 className="w-6 h-6 mr-2 stroke-[3]" />}
+                {modalMode === 'add' ? 'เพิ่มชมรมใหม่' : 'แก้ไขข้อมูลชมรม'}
+              </h3>
+              <button onClick={() => setShowClubModal(false)} className="w-10 h-10 flex items-center justify-center border-2 border-slate-900 bg-white hover:bg-slate-900 hover:text-white transition-colors shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]"><X className="w-6 h-6 stroke-[3]" /></button>
+            </div>
+            
+            <div className="p-6 bg-slate-50 space-y-5 overflow-y-auto flex-1">
+              {clubError && <div className="p-3 bg-rose-200 border-2 border-slate-900 text-slate-900 text-sm font-black flex items-center shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]"><AlertTriangle className="w-4 h-4 mr-2" /> {clubError}</div>}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div>
+                  <label className="text-xs font-black uppercase text-slate-900 mb-1.5 block">ชื่อชมรม</label>
+                  <input type="text" value={clubForm.name} onChange={(e) => setClubForm({...clubForm, name: e.target.value})} className="w-full border-2 border-slate-900 px-3 py-2.5 font-bold bg-white focus:outline-none focus:-translate-y-1 transition-transform shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]" />
+                </div>
+                <div>
+                  <label className="text-xs font-black uppercase text-slate-900 mb-1.5 block">สถานที่จัดกิจกรรม <span className="text-slate-500 normal-case">(ตัวเลือก)</span></label>
+                  <div className="relative">
+                    <MapPin className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input type="text" value={clubForm.location || ''} onChange={(e) => setClubForm({...clubForm, location: e.target.value})} placeholder="เช่น ห้อง 101" className="w-full border-2 border-slate-900 pl-9 pr-3 py-2.5 font-bold bg-white focus:outline-none focus:-translate-y-1 transition-transform shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]" />
+                  </div>
+                </div>
+              </div>
+              
+              <div>
+                <label className="text-xs font-black uppercase text-slate-900 mb-1.5 block">รายละเอียดชมรม</label>
+                <SimpleEditor value={clubForm.description} onChange={(html) => setClubForm({...clubForm, description: html})} />
+              </div>
+
+              <div>
+                <label className="text-xs font-black uppercase text-slate-900 mb-1.5 block">ครูผู้รับผิดชอบ</label>
+                <div className="flex gap-2 mb-2">
+                  <input type="text" value={teacherInput} onChange={(e) => setTeacherInput(e.target.value)} onKeyDown={(e) => {if(e.key==='Enter'){e.preventDefault(); if(teacherInput.trim()){ setClubForm({...clubForm, teachers: [...clubForm.teachers, teacherInput.trim()]}); setTeacherInput('');}}}} placeholder="พิมพ์ชื่อแล้วกด Enter" className="flex-1 border-2 border-slate-900 px-3 py-2 text-sm font-bold bg-white focus:outline-none shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]" />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {clubForm.teachers.map((t, i) => (
+                    <div key={i} className="flex items-center gap-1.5 px-2 py-1 bg-blue-200 border-2 border-slate-900 shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]">
+                      <span className="text-xs font-black">{t}</span>
+                      <button type="button" onClick={() => setClubForm({...clubForm, teachers: clubForm.teachers.filter(teacher => teacher !== t)})} className="hover:text-rose-600"><X className="w-3.5 h-3.5 stroke-[4]" /></button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="w-1/2 pr-2">
+                <label className="text-xs font-black uppercase text-slate-900 mb-1.5 block">จำนวนที่เปิดรับ (คน)</label>
+                <input type="number" value={clubForm.quota} onChange={(e) => setClubForm({...clubForm, quota: e.target.value})} className="w-full border-2 border-slate-900 px-3 py-2.5 font-bold bg-white focus:outline-none shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]" />
+              </div>
+            </div>
+
+            <div className="p-5 border-t-4 border-slate-900 bg-white flex justify-between items-center">
+              {modalMode === 'edit' ? (
+                <button onClick={handleDeleteClub} className={`px-4 py-2 border-2 border-slate-900 font-black text-sm flex items-center transition-all ${confirmDelete ? 'bg-rose-500 text-white shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]' : 'bg-rose-100 text-rose-700'}`}><Trash2 className="w-4 h-4 mr-2" /> {confirmDelete ? 'ยืนยันการลบ?' : 'ลบ'}</button>
+              ) : <div></div>}
+              <div className="flex gap-3">
+                <button onClick={() => setShowClubModal(false)} className="px-5 py-2 border-2 border-slate-900 font-black text-sm hover:bg-slate-100">ยกเลิก</button>
+                <button onClick={handleSaveClub} className="px-5 py-2 border-2 border-slate-900 font-black text-sm bg-slate-900 text-white hover:bg-slate-800 flex items-center shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] active:translate-y-1 active:shadow-none transition-all"><Save className="w-4 h-4 mr-2" /> บันทึก</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* BULK MOVE MODAL */}
+      {showBulkModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+          <div className="bg-white border-4 border-slate-900 w-full max-w-md shadow-[12px_12px_0px_0px_rgba(15,23,42,1)] animate-in zoom-in-95 overflow-visible">
+            <div className="flex justify-between items-center p-5 border-b-4 border-slate-900 bg-emerald-400">
+              <h3 className="text-lg font-black uppercase flex items-center"><CheckSquare className="w-5 h-5 mr-2" /> ย้ายชมรมแบบกลุ่ม</h3>
+              <button onClick={() => setShowBulkModal(false)} className="w-8 h-8 flex items-center justify-center border-2 border-slate-900 bg-white hover:bg-slate-900 hover:text-white"><X className="w-5 h-5 stroke-[3]" /></button>
+            </div>
+            <div className="p-6 bg-slate-50 space-y-4">
+              {studentError && <div className="p-3 bg-rose-200 border-2 border-slate-900 text-xs font-black flex items-center shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]"><AlertTriangle className="w-4 h-4 mr-2" /> {studentError}</div>}
+              
+              <div className="p-4 bg-white border-2 border-slate-900 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] flex items-start gap-3">
+                <Info className="w-5 h-5 text-indigo-500 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-black text-sm">คุณกำลังย้ายนักเรียนจำนวน <span className="text-emerald-600 text-lg">{selectedStudents.length}</span> คน</p>
+                  <p className="text-xs font-bold text-slate-500 mt-1">โปรดเลือกชมรมปลายทางที่ต้องการให้กลุ่มนี้เข้าไปอยู่</p>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-black uppercase text-slate-900 mb-2 block">ชมรมปลายทาง</label>
+                <BrutalistSelect 
+                  value={newClubSelect} 
+                  onChange={setNewClubSelect} 
+                  placeholder="-- เลือกชมรม --"
+                  options={[
+                    { label: '⚠️ ปลดออก (ให้สถานะเป็นรอดำเนินการ)', value: 'ยังไม่เลือก' },
+                    ...clubs.map(c => ({
+                      label: `${c.name} (ว่าง ${c.quota - c.enrolled})`,
+                      value: c.name,
+                      disabled: c.enrolled >= c.quota
+                    }))
+                  ]}
+                />
+              </div>
+            </div>
+            <div className="p-5 border-t-4 border-slate-900 bg-white flex justify-end gap-3">
+              <button onClick={() => setShowBulkModal(false)} className="px-4 py-2 border-2 border-slate-900 font-black text-sm hover:bg-slate-100">ยกเลิก</button>
+              <button onClick={handleBulkMove} className="px-4 py-2 border-2 border-slate-900 font-black text-sm bg-slate-900 text-white hover:bg-slate-800 flex items-center shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] active:translate-y-1 active:shadow-none transition-all"><Check className="w-4 h-4 mr-2" /> ยืนยันการย้าย</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SINGLE STUDENT EDIT MODAL */}
+      {showStudentModal && editingStudent && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+          <div className="bg-white border-4 border-slate-900 w-full max-w-sm shadow-[12px_12px_0px_0px_rgba(15,23,42,1)] overflow-visible">
+            <div className="flex justify-between items-center p-5 border-b-4 border-slate-900 bg-blue-300">
+              <h3 className="text-lg font-black uppercase flex items-center"><UserCog className="w-5 h-5 mr-2" /> ย้ายชมรม (รายบุคคล)</h3>
+              <button onClick={() => setShowStudentModal(false)} className="w-8 h-8 flex items-center justify-center border-2 border-slate-900 bg-white hover:bg-slate-900 hover:text-white"><X className="w-5 h-5 stroke-[3]" /></button>
+            </div>
+            <div className="p-6 bg-slate-50 space-y-4">
+              {studentError && <div className="p-3 bg-rose-200 border-2 border-slate-900 text-xs font-black flex items-center shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]"><AlertTriangle className="w-4 h-4 mr-2" /> {studentError}</div>}
+              <div className="p-3 border-2 border-slate-900 bg-white shadow-[2px_2px_0px_0px_rgba(15,23,42,1)]">
+                <p className="text-sm font-black">{editingStudent.name}</p>
+                <p className="text-xs font-bold text-slate-500">รหัส: {editingStudent.studentId} | ห้อง: {editingStudent.room}</p>
+              </div>
+              
+              <BrutalistSelect 
+                value={newClubSelect} 
+                onChange={setNewClubSelect} 
+                options={[
+                  { label: '-- ปลดออก (ยังไม่เลือก) --', value: 'ยังไม่เลือก' },
+                  ...clubs.map(c => ({
+                    label: `${c.name} ${c.enrolled >= c.quota && c.name !== editingStudent.club ? '(เต็ม)' : ''}`,
+                    value: c.name,
+                    disabled: c.enrolled >= c.quota && c.name !== editingStudent.club
+                  }))
+                ]}
+              />
+            </div>
+            <div className="p-4 border-t-4 border-slate-900 bg-white flex justify-end gap-2">
+              <button onClick={() => {
+                if (newClubSelect !== 'ยังไม่เลือก') {
+                  const tc = clubs.find(c => c.name === newClubSelect);
+                  if (tc && tc.enrolled >= tc.quota && newClubSelect !== editingStudent.club) return setStudentError('ชมรมเต็มแล้ว');
+                }
+                setStudents(prev => prev.map(s => s.id === editingStudent.id ? { ...s, club: newClubSelect } : s));
+                setTimeout(() => {
+                  setClubs(prev => prev.map(c => {
+                    const count = students.filter(s => (s.id === editingStudent.id ? newClubSelect : s.club) === c.name).length;
+                    return { ...c, enrolled: count };
+                  }));
+                }, 0);
+                addToast('ย้ายชมรมสำเร็จ');
+                setShowStudentModal(false);
+              }} className="px-6 py-2 border-2 border-slate-900 font-black text-sm bg-blue-400 hover:bg-blue-500 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] active:translate-y-1 active:shadow-none transition-all">บันทึก</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+}
